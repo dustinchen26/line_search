@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LINE 紀錄搜尋工具</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 900px; margin: 20px auto; padding: 20px; background-color: #f4f7f6; }
+        .container { background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.08); }
+        h2 { color: #1d3557; margin-top: 0; }
+        .search-box { display: flex; gap: 10px; margin: 20px 0; }
+        input[type="text"] { flex: 1; padding: 12px; border: 2px solid #e0e0e0; border-radius: 6px; font-size: 16px; outline: none; transition: border 0.3s; }
+        input[type="text"]:focus { border-color: #457b9d; }
+        #results { margin-top: 20px; border-top: 1px solid #eee; }
+        .chat-item { padding: 12px; border-bottom: 1px solid #f9f9f9; animation: fadeIn 0.3s ease; }
+        .meta { font-size: 0.85em; color: #888; margin-bottom: 4px; }
+        .sender { font-weight: bold; color: #457b9d; margin-right: 8px; }
+        .msg { color: #333; line-height: 1.5; white-space: pre-wrap; word-break: break-all; }
+        mark { background: #ffea00; color: black; border-radius: 2px; padding: 0 2px; }
+        .stats { font-size: 0.9em; color: #666; margin-bottom: 10px; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>LINE 聊天紀錄搜尋</h2>
+    <input type="file" id="fileInput" accept=".txt" style="margin-bottom: 15px;">
+    <div id="status" class="stats">請先選擇 LINE 匯出的 .txt 檔案</div>
+    
+    <div class="search-box">
+        <input type="text" id="keyword" placeholder="輸入關鍵字（例如：嘉義、喜歡、醫師）...">
+    </div>
+
+    <div id="results"></div>
+</div>
+
+<script>
+    let allMessages = [];
+
+    document.getElementById('fileInput').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const content = e.target.result;
+            parseLineData(content);
+            document.getElementById('status').innerText = `✅ 載入成功！共 ${allMessages.length} 條訊息`;
+            runSearch();
+        };
+        reader.readAsText(file);
+    });
+
+    document.getElementById('keyword').addEventListener('input', runSearch);
+
+    function parseLineData(text) {
+        const lines = text.split(/\r?\n/);
+        allMessages = [];
+        let currentDate = "";
+
+        // 正則表達式：匹配時間 (00:00 到 23:59)
+        // 修正：相容空格或 Tab 鍵
+        const lineRegex = /^(\d{1,2}:\d{2})\s+([^\s\t]+)\s+(.*)$/;
+
+        lines.forEach(line => {
+            const trimmedLine = line.trim();
+            
+            // 處理日期行 (例如 2025.01.16 星期四)
+            if (/^\d{4}\.\d{2}\.\d{2}/.test(trimmedLine)) {
+                currentDate = trimmedLine;
+                return;
+            }
+
+            const match = line.match(lineRegex);
+            if (match) {
+                allMessages.push({
+                    date: currentDate,
+                    time: match[1],
+                    sender: match[2],
+                    content: match[3]
+                });
+            } else if (allMessages.length > 0 && trimmedLine !== "" && !trimmedLine.startsWith('儲存日期：')) {
+                // 處理換行訊息
+                allMessages[allMessages.length - 1].content += "\n" + trimmedLine;
+            }
+        });
+    }
+
+    function runSearch() {
+        const word = document.getElementById('keyword').value.trim().toLowerCase();
+        const container = document.getElementById('results');
+        
+        if (!word) {
+            container.innerHTML = '<p style="color:#999; text-align:center;">請輸入關鍵字進行搜尋</p>';
+            return;
+        }
+
+        const filtered = allMessages.filter(m => 
+            m.content.toLowerCase().includes(word) || 
+            m.sender.toLowerCase().includes(word)
+        );
+
+        if (filtered.length === 0) {
+            container.innerHTML = `<p style="color:#999; text-align:center;">找不到關於「${word}」的結果</p>`;
+            return;
+        }
+
+        container.innerHTML = filtered.map(m => {
+            const highlight = m.content.replace(new RegExp(word, 'gi'), match => `<mark>${match}</mark>`);
+            return `
+                <div class="chat-item">
+                    <div class="meta">${m.date} ${m.time}</div>
+                    <div><span class="sender">${m.sender}</span></div>
+                    <div class="msg">${highlight}</div>
+                </div>
+            `;
+        }).join('');
+    }
+</script>
+
+</body>
+</html>
